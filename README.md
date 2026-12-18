@@ -24,6 +24,14 @@ Selected sentence classifier by tuning AUPRC: **biomedbert_frozen**. Baseline CR
 
 Model selection uses tuning-set AUPRC. Probability calibration and the review threshold use two additional, separate splits. Test recall is measured, not assumed to meet the policy target. Span extraction is evaluated separately and remains exploratory.
 
+### What would reviewers see?
+
+Of 4,172 held-out sentences, 853 were labeled positive for ADE evidence. At each model's separately chosen threshold, the TF-IDF baseline flagged 1,699 sentences and missed 85 positives. The frozen BiomedBERT classifier flagged 1,204 and missed 106.
+
+That puts **495 fewer sentences** in the BiomedBERT queue, with **21 more missed positives** overall. Its 87.6% recall fell short of the 90% policy target. The comparison uses different achieved recalls and measures queue size, not reviewer time.
+
+These counts come from the [saved test confusion matrices](reports/metrics.json). Flagged sentences are true positives plus false positives. Missed positives are false negatives.
+
 ## The actual models and frameworks
 
 | Component | Model | Framework | What is learned |
