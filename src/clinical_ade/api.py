@@ -114,6 +114,18 @@ def create_app(root=None,token=None,engine_factory=Engine):
         rows=json.loads(file.read_text())
         return {'total':len(rows),'rows':rows[offset:offset+limit]}
 
+    @app.get('/v1/thresholds', dependencies=[Depends(authorize)])
+    def thresholds():
+        from .thresholds import sweep
+        try:
+            rows = json.loads((root / 'runtime/test_predictions.json').read_text())
+            metrics = json.loads((root / 'reports/metrics.json').read_text())
+            return sweep(rows, metrics)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, 'Run evaluation first') from exc
+        except (KeyError, ValueError, TypeError) as exc:
+            raise HTTPException(409, 'Check the saved predictions and metrics for this run') from exc
+
     @app.get('/v1/report',dependencies=[Depends(authorize)])
     def report():
         file=root/'reports/metrics.json'
