@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADE review queues · Clinical Document Intelligence</title>
+<style>
+* {box-sizing:border-box}
+body {margin:0;background:#f2f5f2;color:#173b40;font:15px/1.5 system-ui,sans-serif}
+main {max-width:1150px;margin:auto;padding:32px 4vw;font-variant-numeric:tabular-nums}
+header,footer,.row {display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header,small {font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:700}
+header {border-bottom:1px solid #ccd9d5;padding-bottom:18px;color:#09695e}
+h1 {font-size:clamp(32px,4vw,52px);letter-spacing:-.045em;line-height:1.1;margin:26px 0 10px}
+h2 {font-size:20px;letter-spacing:-.02em;margin:0 0 14px}
+p,footer {color:#506970;margin:6px 0}
+article,section {padding:24px;border-radius:14px;background:white;border:1px solid #d7e2de;min-width:0}
+article {background:#123d41;color:white;margin:24px 0 16px}
+article p {color:#d1e5e1;font-size:14px}
+select {color:inherit;background:#123d41;border:1px solid #7faaa6;font:inherit;padding:7px;border-radius:6px;max-width:100%}
+.stats,.grid {display:grid;gap:16px;grid-template-columns:repeat(4,1fr)}
+.stats {margin:20px 0 12px}
+.stats strong {display:block;font-size:clamp(28px,3vw,42px);line-height:1.25;font-weight:550}
+.stats span {color:#c8e3dd;font-size:13px}
+.grid {grid-template-columns:1.25fr 1fr}
+.track {display:flex;height:14px;background:#e9efec;border-radius:4px;margin:6px 0 15px;overflow:hidden}
+.hit {background:#08776d}
+.false {background:#daad60}
+.miss {background:#b45343}
+.legend {display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.note,footer {font-size:13px}
+footer {margin:18px 0}
+a {color:#09695e}
+#errors .row {border-bottom:1px solid #e2e9e6;padding:9px 0}
+#errors .row:last-child {border:none}
+@media(max-width:720px){
+  .grid {grid-template-columns:1fr}
+  .stats {grid-template-columns:1fr 1fr}
+  main {padding:20px 14px}
+  article,section {padding:18px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><span>◈ Clinical Document Intelligence</span><span>Research · Benchmark snapshot</span></header>
+<h1>Which sentences reach review?</h1>
+<p id="scope"></p>
+<article>
+<div class="row"><label for="model"><small>Review policy by model</small></label><select id="model"></select></div>
+<div aria-live="polite">
+<div class="stats" id="stats"></div>
+<p id="summary"></p>
+</div>
+</article>
+<div class="grid">
+<section>
+<h2>Review queue by model</h2>
+<div id="queues"></div>
+<p class="note"><span class="legend hit"></span>True positives &nbsp; <span class="legend false"></span>False positives</p>
+<p class="note">Each bar spans the full test set. Gray shows sentences outside the queue.</p>
+</section>
+<section>
+<h2 id="detail"></h2>
+<div id="errors"></div>
+<p class="note" id="context"></p>
+</section>
+</div>
+<footer><span>Saved thresholds · Internal evaluation only · Queue size does not measure time saved.</span>
+<a href="https://github.com/RichaShiny/clinical-document-intelligence/blob/main/reports/metrics.json">Source metrics ↗</a></footer>
+</main>
+<script type="application/json" id="snapshot">
+{
+  "selected_model": "biomedbert_frozen",
+  "models": {
+    "tfidf_logistic": [
+      [
+        2388,
+        931
+      ],
+      [
+        85,
+        768
+      ]
+    ],
+    "pytorch_dan": [
+      [
+        1776,
+        1543
+      ],
+      [
+        90,
+        763
+      ]
+    ],
+    "biomedbert_frozen": [
+      [
+        2862,
+        457
+      ],
+      [
+        106,
+        747
+      ]
+    ]
+  }
+}
+</script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const data = JSON.parse(el('snapshot').textContent);
+const names = {tfidf_logistic:'TF-IDF', pytorch_dan:'Deep Averaging Network', biomedbert_frozen:'Frozen BiomedBERT'};
+const number = n => n.toLocaleString('en-US');
+const pct = x => (x * 100).toFixed(1) + '%';
+const rows = Object.entries(data.models).map(([key, matrix]) => {
+  const [[tn, fp], [fn, tp]] = matrix;
+  return {key, name:names[key] || key, tn, fp, fn, tp, flagged:tp + fp, total:tn + fp + fn + tp};
+});
+const chooser = el('model');
+const {total, tp, fn} = rows[0];
+el('scope').textContent = number(total) + ' held-out sentences · ' + number(tp + fn) +
+  ' labeled positive for adverse drug event evidence · Split by source report';
+for (const r of rows) {
+  chooser.add(new Option(r.name, r.key));
+  const row = document.createElement('div');
+  row.className = 'row';
+  const label = document.createElement('span');
+  label.textContent = r.name;
+  const count = document.createElement('strong');
+  count.textContent = number(r.flagged) + ' · ' + pct(r.flagged / total);
+  row.append(label, count);
+  const track = document.createElement('div');
+  track.className = 'track';
+  track.setAttribute('role', 'img');
+  track.setAttribute('aria-label', r.tp + ' true positives and ' + r.fp + ' false positives');
+  for (const [kind, n] of [['hit', r.tp], ['false', r.fp]]) {
+    const segment = document.createElement('span');
+    segment.className = kind;
+    segment.style.width = 100 * n / total + '%';
+    track.append(segment);
+  }
+  el('queues').append(row, track);
+}
+function render() {
+  const r = rows[chooser.selectedIndex];
+  const recall = r.tp / (r.tp + r.fn);
+  const metrics = [['Flagged for review', number(r.flagged)], ['Recall', pct(recall)],
+    ['Precision', r.flagged ? pct(r.tp / r.flagged) : 'Undefined'], ['Missed positives', number(r.fn)]];
+  el('stats').innerHTML = metrics.map(([key, value]) =>
+    `<div><strong>${value}</strong><span>${key}</span></div>`).join('');
+  el('summary').textContent = r.name + ' flagged ' + number(r.tp) + ' of ' + number(r.tp + r.fn) +
+    ' positive sentences. Recall ' + (recall >= .9 ? 'met' : 'fell short of') + ' the 90% policy target.';
+  el('detail').textContent = r.name + ' outcomes';
+  el('errors').innerHTML = [['True positives', r.tp, 'hit'], ['False positives', r.fp, 'false'],
+    ['Missed positives', r.fn, 'miss'], ['True negatives', r.tn, '']].map(([name, value, color]) =>
+      `<div class="row"><span><i class="legend ${color}"></i>${name}</span><strong>${number(value)}</strong></div>`).join('');
+  el('context').textContent = number(r.fp) + ' flagged sentences had no positive corpus label.';
+}
+chooser.value = data.selected_model;
+chooser.onchange = render;
+render();
+</script>
+</body>
+</html>
